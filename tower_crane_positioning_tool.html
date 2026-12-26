@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tower Crane Positioning Tool</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<style>
+  :root {
+    --bg:#0b1220; --panel:rgba(15,23,42,.92); --panel-solid:#1e293b;
+    --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8;
+    --good:#22c55e; --warn:#f59e0b; --bad:#ef4444; --purple:#a78bfa;
+    --border:rgba(148,163,184,.18);
+  }
+  html.light {
+    --bg:#f1f5f9; --panel:rgba(255,255,255,.92); --panel-solid:#ffffff;
+    --text:#0f172a; --muted:#64748b; --accent:#0284c7;
+    --good:#16a34a; --warn:#d97706; --bad:#dc2626; --purple:#7c3aed;
+    --border:rgba(15,23,42,.12);
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden;
+    font-family:'Segoe UI',system-ui,sans-serif;
+    background:var(--bg); color:var(--text);
+    transition:background .3s, color .3s; }
+
+  #canvas-wrap { position:fixed; inset:0; z-index:1; }
+  #canvas-wrap canvas { display:block; }
+
+  #topbar {
+    position:fixed; top:0; left:0; right:0; z-index:20;
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    padding:8px 14px;
+    background:var(--panel); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--border);
+  }
+  #topbar h1 { font-size:.88rem; margin:0; }
+  #topbar .sub { color:var(--muted); font-size:.68rem; margin-right:auto; }
+  .flag { display:inline-flex; gap:2px; margin-right:4px; }
+  .flag span { width:5px; height:14px; border-radius:1px; }
+
+  .btn {
+    border:1px solid var(--border); background:rgba(56,189,248,.1);
+    color:var(--text); padding:6px 11px; border-radius:7px;
+    font-weight:600; font-size:.72rem; cursor:pointer;
+    transition:all .12s; white-space:nowrap;
+  }
+  .btn:hover { background:rgba(56,189,248,.22); }
+  .btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn.simulate { background:var(--good); color:#fff; border-color:var(--good); }
+  .btn.simulate:hover { opacity:.85; }
+  .btn.ghost { background:transparent; }
+
+  .crane-count-btn {
+    border:1px solid var(--border); background:transparent;
+    color:var(--text); padding:5px 9px; border-radius:6px;
+    font-weight:700; font-size:.7rem; cursor:pointer;
+    transition:all .12s;
+  }
+  .crane-count-btn:hover { background:rgba(56,189,248,.15); }
+  .crane-count-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+  #side {
+    position:fixed; top:52px; right:12px; width:300px; z-index:18;
+    background:var(--panel); backdrop-filter:blur(10px);
+    border:1px solid var(--border); border-radius:12px;
+    padding:14px; max-height:calc(100vh - 70px); overflow-y:auto;
+  }
+  #side h2 { font-size:.68rem; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.05em; margin:0 0 8px; }
+  #side .group { margin-bottom:14px; }
+  #side .group:last-child { margin-bottom:0; }
+  #side label { display:block; font-size:.7rem; color:var(--muted);
+    margin:8px 0 2px; }
+  #side input[type=range] { width:100%; accent-color:var(--accent); }
+  #side .val { font-size:.76rem; font-weight:600; color:var(--text); }
+  #side .row { display:flex; justify-content:space-between; align-items:center; }
+
+  .crane-card {
+    background:rgba(56,189,248,.06); border:1px solid var(--border);
+    border-radius:8px; padding:10px; margin-bottom:8px;
+  }
+  .crane-card h3 { font-size:.78rem; margin:0 0 6px; display:flex;
+    align-items:center; gap:6px; }
+  .crane-card .dot { width:10px; height:10px; border-radius:50%; }
+
+  #status {
+    position:fixed; bottom:14px; left:14px; z-index:18;
+    display:flex; gap:8px; flex-wrap:wrap; max-width:calc(100vw - 320px);
+  }
+  .stat {
+    background:var(--panel); backdrop-filter:blur(10px);
+    border:1px solid var(--border); border-radius:9px;
+    padding:8px 12px; min-width:110px;
+  }
+  .stat .k { font-size:.62rem; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.05em; }
+  .stat .v { font-size:1.05rem; font-weight:700; margin-top:2px;
+    font-variant-numeric:tabular-nums; }
+  .stat.warn .v { color:var(--warn); }
+  .stat.bad .v { color:var(--bad); }
+  .stat.good .v { color:var(--good); }
+
+  #legend {
+    position:fixed; top:52px; left:12px; z-index:18;
+    background:var(--panel); backdrop-filter:blur(10px);
+    border:1px solid var(--border); border-radius:10px;
+    padding:8px 12px; font-size:.66rem; max-width:200px;
+  }
+  #legend .item { display:flex; align-items:center; gap:6px; padding:2px 0; }
+  #legend .swatch { width:11px; height:11px; border-radius:2px;
+    border:1px solid rgba(128,128,128,.3); }
+  #legend .sect { font-weight:700; margin-top:6px; margin-bottom:2px;
+    color:var(--muted); font-size:.62rem; text-transform:uppercase;
+    letter-spacing:.05em; }
+
+  #hint {
+    position:fixed; bottom:14px; right:12px; z-index:18;
+    background:var(--panel); backdrop-filter:blur(10px);
+    border:1px solid var(--border); border-radius:9px;
+    padding:8px 12px; font-size:.68rem; color:var(--muted);
+    max-width:240px; line-height:1.5;
+  }
+  #hint b { color:var(--text); }
+
+  #loader {
+    position:fixed; inset:0; display:flex; align-items:center;
+    justify-content:center; background:var(--bg); color:var(--muted);
+    z-index:50; font-size:.9rem; transition:opacity .3s;
+  }
+  .spinner {
+    width:32px; height:32px; border:3px solid var(--border);
+    border-top-color:var(--accent); border-radius:50%;
+    animation:spin 1s linear infinite; margin-right:12px;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="loader"><div class="spinner"></div>Loading 3D virtual environment…</div>
+
+<div id="canvas-wrap"></div>
+
+<div id="topbar">
+  <span class="flag">
+    <span style="background:#007A4D"></span>
+    <span style="background:#FFB612"></span>
+    <span style="background:#DE3831"></span>
+    <span style="background:#002395"></span>
+    <span style="background:#000"></span>
+  </span>
+  <h1>Tower Crane Positioning — Virtual CBD</h1>
+  <span class="sub">Manual control</span>
+
+  <span style="font-size:.68rem;color:var(--muted)">Cranes:</span>
+  <button class="crane-count-btn" data-count="1">1</button>
+  <button class="crane-count-btn active" data-count="2">2</button>
+  <button class="crane-count-btn" data-count="3">3</button>
+  <button class="crane-count-btn" data-count="4">4</button>
+
+  <button class="btn simulate" id="btn-sim">▶ Simulate</button>
+  <button class="btn" id="btn-theme">☀ Light</button>
+  <button class="btn ghost" id="btn-reset">⟲ Reset</button>
+  <button class="btn ghost" id="btn-city">🎲 New city</button>
+</div>
+
+<div id="legend">
+  <div class="sect">Focus</div>
+  <div class="item"><span class="swatch" style="background:#FFB612"></span> Proposed tower</div>
+  <div class="item"><span class="swatch" style="background:#38bdf8"></span> Crane A</div>
+  <div class="item"><span class="swatch" style="background:#a78bfa"></span> Crane B</div>
+  <div class="item"><span class="swatch" style="background:#22c55e"></span> Crane C</div>
+  <div class="item"><span class="swatch" style="background:#f97316"></span> Crane D</div>
+  <div class="item"><span class="swatch" style="background:#ef4444"></span> Collision zone</div>
+  <div class="sect">City structures</div>
+  <div class="item"><span class="swatch" style="background:#38bdf8"></span> Skyscraper</div>
+  <div class="item"><span class="swatch" style="background:#a78bfa"></span> Office / Commercial</div>
+  <div class="item"><span class="swatch" style="background:#22c55e"></span> Residential</div>
+  <div class="item"><span class="swatch" style="background:#f97316"></span> Industrial</div>
+  <div class="item"><span class="swatch" style="background:#ec4899"></span> House / Small</div>
+  <div class="item"><span class="swatch" style="background:#94a3b8"></span> Other</div>
+</div>
+
+<div id="status">
+  <div class="stat" id="stat-overlap"><div class="k">Overlap</div><div class="v" id="v-overlap">—</div></div>
+  <div class="stat" id="stat-clearance"><div class="k">Min clearance</div><div class="v" id="v-clearance">—</div></div>
+  <div class="stat" id="stat-lift"><div class="k">Coverage</div><div class="v" id="v-lift">—</div></div>
+  <div class="stat" id="stat-verdict"><div class="k">Verdict</div><div class="v" id="v-verdict">—</div></div>
+</div>
+
+<div id="hint">
+  <b>Drag</b> to orbit · <b>Scroll</b> to zoom<br>
+  Cranes stay still until you press <b>▶ Simulate</b> or drag a jib-angle slider.
+</div>
+
+<div id="side">
+
+  <div class="group">
+    <h2>Proposed building</h2>
+    <label>Height: <span class="val" id="pb-h-v">108 m</span></label>
+    <input type="range" id="pb-h" min="30" max="200" value="108" step="2">
+    <label>Footprint: <span class="val" id="pb-w-v">24 m</span></label>
+    <input type="range" id="pb-w" min="14" max="50" value="24" step="1">
+  </div>
+
+  <div id="crane-controls"></div>
+
+  <div class="group">
+    <h2>Analysis</h2>
+    <div class="row">
+      <span style="font-size:.7rem;color:var(--muted)">Show lifting zones</span>
+      <input type="checkbox" id="show-zones" checked>
+    </div>
+    <div class="row" style="margin-top:5px">
+      <span style="font-size:.7rem;color:var(--muted)">Show collision</span>
+      <input type="checkbox" id="show-collision" checked>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+//  1. STATE
+// ============================================================
+const state = {
+  theme: 'dark',
+  craneCount: 2,
+  showZones: true,
+  showCollision: true,
+  simulating: false,          // ← cranes only move when this is true
+  proposed: { w: 24, h: 108 },
+  cranes: [],
+  citySeed: 42,
+};
+
+const CRANE_COLORS = [0x38bdf8, 0xa78bfa, 0x22c55e, 0xf97316];
+const CRANE_LABELS = ['Crane A', 'Crane B', 'Crane C', 'Crane D'];
+
+function initCranes(count) {
+  state.cranes = [];
+  const positions = [
+    { x: -22, z:  12, radius: 28, height: 55, cap: 8,  jibAngle: 0 },
+    { x:  26, z: -14, radius: 32, height: 62, cap: 12, jibAngle: 1.2 },
+    { x: -30, z: -30, radius: 25, height: 50, cap: 10, jibAngle: 2.1 },
+    { x:  34, z:  30, radius: 30, height: 58, cap: 14, jibAngle: 0.5 },
+  ];
+  for (let i = 0; i < count; i++) {
+    state.cranes.push({
+      id: i,
+      ...positions[i],
+      color: CRANE_COLORS[i],
+      label: CRANE_LABELS[i],
+      // animation phases — set only when simulating
+      phase: 0,
+      targetAngle: positions[i].jibAngle,
+      currentAngle: positions[i].jibAngle,
+    });
+  }
+  buildCraneControls();
+}
+
+// ============================================================
+//  2. THREE.JS SETUP
+// ============================================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+scene.fog = new THREE.Fog(0x0b1220, 180, 480);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 1, 2000);
+camera.position.set(120, 130, 160);
+camera.lookAt(0, 40, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.getElementById('canvas-wrap').appendChild(renderer.domElement);
+
+// Lights
+const hemi = new THREE.HemisphereLight(0x94a3b8, 0x0f172a, 0.7);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff5e6, 1.3);
+sun.position.set(100, 160, 80);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -250; sun.shadow.camera.right = 250;
+sun.shadow.camera.top = 250; sun.shadow.camera.bottom = -250;
+sun.shadow.camera.far = 600;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x38bdf8, 0.3);
+fill.position.set(-100, 80, -80);
+scene.add(fill);
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(1000, 1000),
+  new THREE.MeshStandardMaterial({ color: 0x141c2e, roughness: 0.97 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Grid
+const grid = new THREE.GridHelper(1000, 100, 0x334155, 0x1e293b);
+grid.position.y = 0.02;
+scene.add(grid);
+
+// Roads
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(14, 600), roadMat);
+roadNS.rotation.x = -Math.PI / 2;
+roadNS.position.y = 0.03;
+scene.add(roadNS);
+const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(600, 14), roadMat);
+roadEW.rotation.x = -Math.PI / 2;
+roadEW.position.y = 0.035;
+scene.add(roadEW);
+
+// ============================================================
+//  3. STRUCTURE CATEGORIES
+// ============================================================
+const CATEGORIES = {
+  skyscraper:  { color: 0x38bdf8, minH: 60, maxH: 140, minW: 18, maxW: 30 },
+  office:      { color: 0xa78bfa, minH: 20, maxH: 60,  minW: 16, maxW: 28 },
+  commercial:  { color: 0xa78bfa, minH: 12, maxH: 40,  minW: 14, maxW: 26 },
+  residential: { color: 0x22c55e, minH: 8,  maxH: 35,  minW: 14, maxW: 24 },
+  apartments:  { color: 0x22c55e, minH: 12, maxH: 40,  minW: 14, maxW: 26 },
+  industrial:  { color: 0xf97316, minH: 6,  maxH: 20,  minW: 20, maxW: 36 },
+  warehouse:   { color: 0xf97316, minH: 8,  maxH: 18,  minW: 22, maxW: 40 },
+  house:       { color: 0xec4899, minH: 5,  maxH: 12,  minW: 8,  maxW: 14 },
+  retail:      { color: 0xa78bfa, minH: 6,  maxH: 20,  minW: 12, maxW: 22 },
+  hotel:       { color: 0x38bdf8, minH: 30, maxH: 80,  minW: 16, maxW: 28 },
+  civic:       { color: 0x94a3b8, minH: 10, maxH: 30,  minW: 18, maxW: 32 },
+  hospital:    { color: 0x38bdf8, minH: 15, maxH: 45,  minW: 20, maxW: 36 },
+};
+
+// ============================================================
+//  4. PROCEDURAL CITY
+// ============================================================
+let cityGroup = new THREE.Group();
+scene.add(cityGroup);
+
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function generateCity(seed) {
+  while (cityGroup.children.length) {
+    const c = cityGroup.children.pop();
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) {
+      if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
+      else c.material.dispose();
+    }
+  }
+
+  const rand = mulberry32(seed);
+  const GRID = 20, CELL = 25;
+  const half = (GRID * CELL) / 2;
+  const roadHalf = 10;
+
+  for (let gx = 0; gx < GRID; gx++) {
+    for (let gz = 0; gz < GRID; gz++) {
+      const cx = -half + gx * CELL + CELL / 2;
+      const cz = -half + gz * CELL + CELL / 2;
+      if (Math.abs(cx) < CELL && Math.abs(cz) < CELL) continue;
+      if (Math.abs(cx) < roadHalf + 6 || Math.abs(cz) < roadHalf + 6) continue;
+      if (rand() < 0.35) continue;
+
+      const dist = Math.hypot(cx, cz);
+      let cat;
+      const r = rand();
+      if (dist < 80) {
+        cat = r < 0.35 ? 'skyscraper' : r < 0.6 ? 'office' : r < 0.8 ? 'commercial' : 'hotel';
+      } else if (dist < 150) {
+        cat = r < 0.15 ? 'skyscraper' : r < 0.45 ? 'office' : r < 0.7 ? 'apartments' : r < 0.85 ? 'residential' : 'retail';
+      } else if (dist < 230) {
+        cat = r < 0.05 ? 'office' : r < 0.35 ? 'apartments' : r < 0.65 ? 'residential' : r < 0.8 ? 'house' : r < 0.9 ? 'industrial' : 'civic';
+      } else {
+        cat = r < 0.3 ? 'residential' : r < 0.6 ? 'house' : r < 0.8 ? 'industrial' : 'warehouse';
+      }
+
+      const style = CATEGORIES[cat];
+      const h = style.minH + rand() * (style.maxH - style.minH);
+      const w = style.minW + rand() * (style.maxW - style.minW);
+      const d = style.minW + rand() * (style.maxW - style.minW);
+      const jx = (rand() - 0.5) * 6;
+      const jz = (rand() - 0.5) * 6;
+      const x = cx + jx;
+      const z = cz + jz;
+
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: style.color, roughness: 0.75, metalness: 0.1,
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.y = h / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.5, 1.2, d + 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
+      );
+      roof.position.y = h + 0.6;
+      roof.castShadow = true;
+      group.add(roof);
+
+      if (h > 20) {
+        const floors = Math.floor(h / 4);
+        for (let i = 1; i < floors; i++) {
+          const y = i * 4;
+          const stripeMat = new THREE.MeshStandardMaterial({
+            color: 0x0f172a, transparent: true, opacity: 0.5,
+          });
+          const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(w + 0.1, 0.8, d + 0.1), stripeMat
+          );
+          stripe.position.y = y;
+          group.add(stripe);
+        }
+      }
+      cityGroup.add(group);
+    }
+  }
+
+  // ---- Stadium ----
+  const stadiumGroup = new THREE.Group();
+  stadiumGroup.position.set(-140, 0, 140);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(38, 6, 16, 48),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 8;
+  ring.castShadow = true;
+  stadiumGroup.add(ring);
+  const field = new THREE.Mesh(
+    new THREE.CircleGeometry(34, 48),
+    new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 1 })
+  );
+  field.rotation.x = -Math.PI / 2;
+  field.position.y = 0.1;
+  stadiumGroup.add(field);
+  cityGroup.add(stadiumGroup);
+
+  // ---- Water tower ----
+  const wtGroup = new THREE.Group();
+  wtGroup.position.set(150, 0, -150);
+  const wtBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(4, 6, 45, 16),
+    new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.6, metalness: 0.2 })
+  );
+  wtBase.position.y = 22.5;
+  wtBase.castShadow = true;
+  wtGroup.add(wtBase);
+  const wtTank = new THREE.Mesh(
+    new THREE.SphereGeometry(10, 24, 16),
+    new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.5, metalness: 0.3 })
+  );
+  wtTank.position.y = 52;
+  wtTank.castShadow = true;
+  wtGroup.add(wtTank);
+  cityGroup.add(wtGroup);
+
+  // ---- Parking structure ----
+  const parkGroup = new THREE.Group();
+  parkGroup.position.set(160, 0, 160);
+  for (let i = 0; i < 4; i++) {
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(36, 0.6, 22),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.85 })
+    );
+    deck.position.y = i * 3.5 + 0.3;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    parkGroup.add(deck);
+  }
+  for (const [x, z] of [[-17, -10], [17, -10], [-17, 10], [17, 10]]) {
+    const col = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 15, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+    );
+    col.position.set(x, 7.5, z);
+    parkGroup.add(col);
+  }
+  cityGroup.add(parkGroup);
+}
+
+// ============================================================
+//  5. PROPOSED BUILDING
+// ============================================================
+let proposedGroup = null;
+function buildProposed() {
+  if (proposedGroup) scene.remove(proposedGroup);
+  proposedGroup = new THREE.Group();
+  const p = state.proposed;
+  const mat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.w), mat);
+  mesh.position.y = p.h / 2;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  proposedGroup.add(mesh);
+
+  const band = new THREE.Mesh(
+    new THREE.BoxGeometry(p.w + 0.5, 4, p.w + 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xFFB612, emissive: 0xFFB612, emissiveIntensity: 0.2 })
+  );
+  band.position.y = p.h - 2;
+  proposedGroup.add(band);
+  scene.add(proposedGroup);
+}
+
+// ============================================================
+//  6. CRANES
+// ============================================================
+let craneGroups = [];
+let collisionMeshes = [];
+
+function buildCraneObject(crane) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: crane.color, roughness: 0.5, metalness: 0.4,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
+
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(2, crane.height, 2), mat);
+  mast.position.y = crane.height / 2;
+  mast.castShadow = true;
+  group.add(mast);
+
+  for (let i = 0; i < crane.height / 4; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.2, 2.3), dark);
+    b.position.y = i * 4 + 2;
+    group.add(b);
+  }
+
+  const slew = new THREE.Group();
+  slew.position.y = crane.height;
+  slew.rotation.y = crane.currentAngle;
+  group.add(slew);
+
+  const jibLen = crane.radius;
+  const jib = new THREE.Mesh(new THREE.BoxGeometry(jibLen, 0.8, 0.8), mat);
+  jib.position.x = jibLen / 2;
+  jib.castShadow = true;
+  slew.add(jib);
+
+  const cJib = new THREE.Mesh(new THREE.BoxGeometry(9, 0.8, 0.8), mat);
+  cJib.position.x = -4.5;
+  slew.add(cJib);
+
+  const cw = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 2), dark);
+  cw.position.set(-8, -0.4, 0);
+  slew.add(cw);
+
+  const cableLen = 12;
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, cableLen, 6), dark);
+  cable.position.set(jibLen * 0.85, -cableLen / 2, 0);
+  slew.add(cable);
+  const hook = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), mat);
+  hook.position.set(jibLen * 0.85, -cableLen, 0);
+  slew.add(hook);
+
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(15,23,42,.9)';
+  ctx.beginPath(); ctx.roundRect(8, 8, 240, 48, 10); ctx.fill();
+  ctx.strokeStyle = '#' + crane.color.toString(16).padStart(6, '0');
+  ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 24px Segoe UI, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(crane.label, 128, 34);
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(11, 2.75, 1);
+  sp.position.y = crane.height + 5;
+  group.add(sp);
+
+  const zoneMat = new THREE.MeshBasicMaterial({
+    color: crane.color, transparent: true, opacity: 0.13,
+    side: THREE.DoubleSide, depthWrite: false,
+  });
+  const zone = new THREE.Mesh(new THREE.CircleGeometry(crane.radius, 64), zoneMat);
+  zone.rotation.x = -Math.PI / 2;
+  zone.position.y = 0.05;
+  group.add(zone);
+
+  const pts = [];
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * crane.radius, 0.08, Math.sin(a) * crane.radius));
+  }
+  const outline = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: crane.color, transparent: true, opacity: 0.7 })
+  );
+  group.add(outline);
+
+  return { group, slew, zone, outline, crane };
+}
+
+function rebuildCranes() {
+  craneGroups.forEach(c => scene.remove(c.group));
+  craneGroups = [];
+  state.cranes.forEach(c => {
+    const obj = buildCraneObject(c);
+    scene.add(obj.group);
+    craneGroups.push(obj);
+  });
+  updateZonesVisibility();
+  updateCranePositions();
+  updateCollisionZone();
+  updateStatus();
+}
+
+function updateCranePositions() {
+  craneGroups.forEach(obj => {
+    obj.group.position.set(obj.crane.x, 0, obj.crane.z);
+    obj.slew.rotation.y = obj.crane.currentAngle;
+  });
+}
+
+// ============================================================
+//  7. COLLISION ZONE
+// ============================================================
+function updateCollisionZone() {
+  collisionMeshes.forEach(m => {
+    scene.remove(m);
+    if (m.userData.outline) scene.remove(m.userData.outline);
+    m.geometry.dispose();
+    m.material.dispose();
+  });
+  collisionMeshes = [];
+  if (!state.showCollision) return;
+
+  const cs = state.cranes;
+  for (let i = 0; i < cs.length; i++) {
+    for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i], b = cs[j];
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d >= a.radius + b.radius || d <= Math.abs(a.radius - b.radius)) continue;
+
+      const pts = [];
+      const steps = 90;
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      const rMax = Math.max(a.radius, b.radius);
+      for (let k = 0; k < steps; k++) {
+        const ang = (k / steps) * Math.PI * 2;
+        for (let t = rMax; t > 0; t -= 0.5) {
+          const px = mx + Math.cos(ang) * t;
+          const pz = mz + Math.sin(ang) * t;
+          if (Math.hypot(px - a.x, pz - a.z) <= a.radius &&
+              Math.hypot(px - b.x, pz - b.z) <= b.radius) {
+            pts.push(new THREE.Vector2(px, pz));
+            break;
+          }
+        }
+      }
+      if (pts.length < 3) continue;
+
+      const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+      const cz = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+      pts.sort((p, q) =>
+        Math.atan2(p.y - cz, p.x - cx) - Math.atan2(q.y - cz, q.x - cx));
+
+      const shape = new THREE.Shape();
+      shape.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length; k++) shape.lineTo(pts[k].x, pts[k].y);
+      shape.closePath();
+
+      const geo = new THREE.ShapeGeometry(shape);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xef4444, transparent: true, opacity: 0.3,
+        side: THREE.DoubleSide, depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.12;
+      scene.add(mesh);
+
+      const outline = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(
+          pts.map(p => new THREE.Vector3(p.x, 0.14, p.y))),
+        new THREE.LineBasicMaterial({ color: 0xef4444 })
+      );
+      scene.add(outline);
+      mesh.userData.outline = outline;
+      collisionMeshes.push(mesh);
+    }
+  }
+}
+
+// ============================================================
+//  8. ANALYSIS
+// ============================================================
+function computeAnalysis() {
+  const cs = state.cranes;
+  let totalOverlap = 0;
+  for (let i = 0; i < cs.length; i++) {
+    for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i], b = cs[j];
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d >= a.radius + b.radius) continue;
+      const minX = Math.min(a.x - a.radius, b.x - b.radius);
+      const maxX = Math.max(a.x + a.radius, b.x + b.radius);
+      const minZ = Math.min(a.z - a.radius, b.z - b.radius);
+      const maxZ = Math.max(a.z + a.radius, b.z + b.radius);
+      for (let x = minX; x < maxX; x += 1) {
+        for (let z = minZ; z < maxZ; z += 1) {
+          if (Math.hypot(x - a.x, z - a.z) <= a.radius &&
+              Math.hypot(x - b.x, z - b.z) <= b.radius)
+            totalOverlap += 1;
+        }
+      }
+    }
+  }
+
+  let minClear = Infinity;
+  for (let i = 0; i < cs.length; i++) {
+    for (let j = i + 1; j < cs.length; j++) {
+      const d = Math.hypot(cs[i].x - cs[j].x, cs[i].z - cs[j].z);
+      if (d < minClear) minClear = d;
+    }
+  }
+  if (minClear === Infinity) minClear = 999;
+
+  const p = state.proposed;
+  let covered = 0, total = 0;
+  for (let x = -p.w/2; x <= p.w/2; x += 2) {
+    for (let z = -p.w/2; z <= p.w/2; z += 2) {
+      total++;
+      if (cs.some(c => Math.hypot(x - c.x, z - c.z) <= c.radius)) covered++;
+    }
+  }
+  const coverage = total ? covered / total * 100 : 0;
+
+  let verdict, cls;
+  if (totalOverlap > 200 || minClear < 5) { verdict = 'CONFLICT'; cls = 'bad'; }
+  else if (totalOverlap > 50 || minClear < 12) { verdict = 'TIGHT'; cls = 'warn'; }
+  else { verdict = 'OK'; cls = 'good'; }
+
+  return { overlap: totalOverlap, clearance: minClear, coverage, verdict, cls };
+}
+
+function updateStatus() {
+  const a = computeAnalysis();
+  document.getElementById('v-overlap').textContent = Math.round(a.overlap) + ' m²';
+  document.getElementById('v-clearance').textContent = a.clearance.toFixed(1) + ' m';
+  document.getElementById('v-lift').textContent = a.coverage.toFixed(0) + '%';
+  document.getElementById('v-verdict').textContent = a.verdict;
+
+  document.getElementById('stat-overlap').className =
+    'stat ' + (a.overlap > 200 ? 'bad' : a.overlap > 50 ? 'warn' : 'good');
+  document.getElementById('stat-clearance').className =
+    'stat ' + (a.clearance < 5 ? 'bad' : a.clearance < 12 ? 'warn' : 'good');
+  document.getElementById('stat-lift').className =
+    'stat ' + (a.coverage > 80 ? 'good' : a.coverage > 50 ? 'warn' : 'bad');
+  document.getElementById('stat-verdict').className = 'stat ' + a.cls;
+}
+
+// ============================================================
+//  9. CRANE CONTROLS — with manual jib angle slider
+// ============================================================
+function buildCraneControls() {
+  const container = document.getElementById('crane-controls');
+  container.innerHTML = '';
+  state.cranes.forEach((c, idx) => {
+    const deg = Math.round(c.currentAngle * 180 / Math.PI);
+    const card = document.createElement('div');
+    card.className = 'crane-card';
+    card.innerHTML = `
+      <h3><span class="dot" style="background:#${c.color.toString(16).padStart(6,'0')}"></span>${c.label}</h3>
+      <label>Jib radius: <span class="val" id="c${idx}-radius-v">${c.radius} m</span></label>
+      <input type="range" id="c${idx}-radius" min="12" max="60" value="${c.radius}" step="1">
+      <label>Mast height: <span class="val" id="c${idx}-height-v">${c.height} m</span></label>
+      <input type="range" id="c${idx}-height" min="30" max="120" value="${c.height}" step="1">
+      <label>Position X: <span class="val" id="c${idx}-x-v">${c.x}</span></label>
+      <input type="range" id="c${idx}-x" min="-60" max="60" value="${c.x}" step="1">
+      <label>Position Z: <span class="val" id="c${idx}-z-v">${c.z}</span></label>
+      <input type="range" id="c${idx}-z" min="-60" max="60" value="${c.z}" step="1">
+      <label>Jib angle: <span class="val" id="c${idx}-angle-v">${deg}°</span></label>
+      <input type="range" id="c${idx}-angle" min="0" max="360" value="${((deg % 360) + 360) % 360}" step="1">
+      <label>Capacity: <span class="val" id="c${idx}-cap-v">${c.cap} t</span></label>
+      <input type="range" id="c${idx}-cap" min="4" max="20" value="${c.cap}" step="1">
+    `;
+    container.appendChild(card);
+
+    const bind = (field, suffix = '') => {
+      const inp = document.getElementById(`c${idx}-${field}`);
+      const lbl = document.getElementById(`c${idx}-${field}-v`);
+      inp.addEventListener('input', () => {
+        state.cranes[idx][field] = parseFloat(inp.value);
+        lbl.textContent = inp.value + suffix;
+        rebuildCranes();
+      });
+    };
+    bind('radius', ' m'); bind('height', ' m');
+    bind('x'); bind('z'); bind('cap', ' t');
+
+    // jib angle slider — sets currentAngle directly and pauses simulation
+    const angleInp = document.getElementById(`c${idx}-angle`);
+    const angleLbl = document.getElementById(`c${idx}-angle-v`);
+    angleInp.addEventListener('input', () => {
+      state.simulating = false;
+      document.getElementById('btn-sim').textContent = '▶ Simulate';
+      const rad = parseFloat(angleInp.value) * Math.PI / 180;
+      state.cranes[idx].currentAngle = rad;
+      state.cranes[idx].targetAngle = rad;
+      angleLbl.textContent = angleInp.value + '°';
+      const obj = craneGroups.find(o => o.crane.id === idx);
+      if (obj) obj.slew.rotation.y = rad;
+    });
+  });
+}
+
+// ============================================================
+//  10. THEME
+// ============================================================
+function applyTheme() {
+  const light = state.theme === 'light';
+  if (light) document.documentElement.classList.add('light');
+  else document.documentElement.classList.remove('light');
+
+  scene.background = new THREE.Color(light ? 0xf1f5f9 : 0x0b1220);
+  scene.fog = new THREE.Fog(light ? 0xf1f5f9 : 0x0b1220, 180, 480);
+  ground.material.color.setHex(light ? 0xe2e8f0 : 0x141c2e);
+  grid.material.color.setHex(light ? 0x94a3b8 : 0x334155);
+  hemi.intensity = light ? 1.2 : 0.7;
+  sun.intensity = light ? 1.5 : 1.3;
+}
+
+// ============================================================
+//  11. UI WIRING
+// ============================================================
+document.getElementById('btn-theme').addEventListener('click', (e) => {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  e.target.textContent = state.theme === 'dark' ? '☀ Light' : '🌙 Dark';
+  e.target.classList.toggle('active', state.theme === 'dark');
+  applyTheme();
+});
+
+document.querySelectorAll('.crane-count-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.crane-count-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.craneCount = parseInt(btn.dataset.count);
+    state.simulating = false;
+    document.getElementById('btn-sim').textContent = '▶ Simulate';
+    initCranes(state.craneCount);
+    rebuildCranes();
+  });
+});
+
+// Simulate toggle
+document.getElementById('btn-sim').addEventListener('click', (e) => {
+  state.simulating = !state.simulating;
+  if (state.simulating) {
+    e.target.textContent = '⏸ Stop';
+    e.target.classList.add('active');
+    // give each crane a random target angle so it moves visibly
+    state.cranes.forEach(c => {
+      c.targetAngle = Math.random() * Math.PI * 2;
+    });
+  } else {
+    e.target.textContent = '▶ Simulate';
+    e.target.classList.remove('active');
+    // freeze at current angle
+    state.cranes.forEach(c => {
+      c.targetAngle = c.currentAngle;
+    });
+  }
+});
+
+document.getElementById('show-zones').addEventListener('change', (e) => {
+  state.showZones = e.target.checked;
+  updateZonesVisibility();
+});
+document.getElementById('show-collision').addEventListener('change', (e) => {
+  state.showCollision = e.target.checked;
+  updateCollisionZone();
+});
+
+function updateZonesVisibility() {
+  craneGroups.forEach(o => {
+    o.zone.visible = state.showZones;
+    o.outline.visible = state.showZones;
+  });
+}
+
+document.getElementById('pb-h').addEventListener('input', (e) => {
+  state.proposed.h = parseFloat(e.target.value);
+  document.getElementById('pb-h-v').textContent = e.target.value + ' m';
+  buildProposed();
+  updateStatus();
+});
+document.getElementById('pb-w').addEventListener('input', (e) => {
+  state.proposed.w = parseFloat(e.target.value);
+  document.getElementById('pb-w-v').textContent = e.target.value + ' m';
+  buildProposed();
+  updateStatus();
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  state.simulating = false;
+  document.getElementById('btn-sim').textContent = '▶ Simulate';
+  document.getElementById('btn-sim').classList.remove('active');
+  state.proposed = { w: 24, h: 108 };
+  document.getElementById('pb-h').value = 108;
+  document.getElementById('pb-h-v').textContent = '108 m';
+  document.getElementById('pb-w').value = 24;
+  document.getElementById('pb-w-v').textContent = '24 m';
+  initCranes(state.craneCount);
+  buildProposed();
+  rebuildCranes();
+});
+
+document.getElementById('btn-city').addEventListener('click', () => {
+  state.citySeed = Math.floor(Math.random() * 1000000);
+  generateCity(state.citySeed);
+  buildProposed();
+});
+
+// ============================================================
+//  12. CAMERA — orbit only (NO auto-rotate)
+// ============================================================
+const camState = { theta: 0.9, phi: 0.55, distance: 280, targetY: 40 };
+let camDragging = false, camX = 0, camY = 0;
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  camDragging = true; camX = e.clientX; camY = e.clientY;
+});
+window.addEventListener('pointerup', () => camDragging = false);
+window.addEventListener('pointermove', (e) => {
+  if (!camDragging) return;
+  camState.theta -= (e.clientX - camX) * 0.008;
+  camState.phi   -= (e.clientY - camY) * 0.006;
+  camState.phi = Math.max(0.1, Math.min(1.4, camState.phi));
+  camX = e.clientX; camY = e.clientY;
+});
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camState.distance = Math.max(100, Math.min(600, camState.distance + e.deltaY * 0.5));
+}, { passive: false });
+
+function updateCamera() {
+  // NO auto-rotation — camera only moves when user drags
+  const x = camState.distance * Math.sin(camState.theta) * Math.cos(camState.phi);
+  const y = camState.targetY + camState.distance * Math.sin(camState.phi);
+  const z = camState.distance * Math.cos(camState.theta) * Math.cos(camState.phi);
+  camera.position.set(x, y, z);
+  camera.lookAt(0, camState.targetY, 0);
+}
+
+// ============================================================
+//  13. RENDER LOOP
+// ============================================================
+function animate() {
+  requestAnimationFrame(animate);
+
+  // Cranes only move when simulating === true
+  if (state.simulating) {
+    state.cranes.forEach((c, i) => {
+      // smooth interpolation toward target angle
+      let diff = c.targetAngle - c.currentAngle;
+      // shortest path
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      c.currentAngle += diff * 0.03;
+      // when close to target, pick a new random target
+      if (Math.abs(diff) < 0.05) {
+        c.targetAngle = Math.random() * Math.PI * 2;
+      }
+      const obj = craneGroups[i];
+      if (obj) obj.slew.rotation.y = c.currentAngle;
+    });
+  } else {
+    // Not simulating — just sync jib rotation to currentAngle (set by slider)
+    state.cranes.forEach((c, i) => {
+      const obj = craneGroups[i];
+      if (obj) obj.slew.rotation.y = c.currentAngle;
+    });
+  }
+
+  updateCamera();
+  renderer.render(scene, camera);
+}
+
+function resize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ============================================================
+//  14. BOOT
+// ============================================================
+initCranes(2);
+generateCity(state.citySeed);
+buildProposed();
+rebuildCranes();
+applyTheme();
+animate();
+
+setTimeout(() => {
+  const l = document.getElementById('loader');
+  l.style.opacity = '0';
+  setTimeout(() => l.remove(), 300);
+}, 500);
+</script>
+</body>
+</html>
