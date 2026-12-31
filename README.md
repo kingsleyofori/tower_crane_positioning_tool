@@ -4,6 +4,8 @@ An interactive 3D simulator for planning tower crane positions on dense urban co
 
 **Live demo:** https://kingsleyofori.github.io/tower_crane_positioning_tool/
 
+**Article** https://arxiv.org/pdf/2612.48267
+
 ---
 
 ## Background
